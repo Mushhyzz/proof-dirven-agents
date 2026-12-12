@@ -1,0 +1,5 @@
+# Generated and binary files: never diffed or merged as text
+*.pdf binary
+*.png binary
+*.svg -diff linguist-generated
+*.sh text eol=lf

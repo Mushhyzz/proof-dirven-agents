@@ -1,0 +1,14 @@
+# Example .claude/scope.txt: the paths one card (or one agent) may change.
+# Copy to .claude/scope.txt in the agent's worktree. It is git-ignored on
+# purpose: scope belongs to a card, not to the repository.
+#
+# One pattern per line, relative to the repository root:
+#   - a line ending with "/" allows everything below that folder;
+#   - otherwise a shell-style glob ("*" also matches "/").
+# When this file exists, .claude/hooks/guard.sh refuses writes outside it and
+# scripts/verify.sh fails if the diff touches anything else.
+
+src/billing/
+tests/billing/
+docs/billing.md
+CHANGELOG.md

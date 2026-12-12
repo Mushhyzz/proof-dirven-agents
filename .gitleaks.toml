@@ -1,0 +1,17 @@
+# gitleaks configuration: the default rule set, plus a few repository-specific allowances.
+# Run locally: gitleaks git --config .gitleaks.toml   (or: gitleaks detect --config .gitleaks.toml)
+
+title = "proof-driven-agents"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation examples and generated diagrams"
+paths = [
+  '''^docs/assets/.*\.(svg|png)$''',
+  '''^docs/method\.pdf$''',
+]
+regexes = [
+  '''verify:allow-secret''',
+]

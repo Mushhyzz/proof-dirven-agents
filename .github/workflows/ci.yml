@@ -1,0 +1,52 @@
+# Continuous integration without third-party actions: every step is a plain
+# `run:` using tools preinstalled on the GitHub-hosted Ubuntu image (git,
+# bash, python3, shellcheck). Nothing is downloaded at run time.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (plain git, no action)
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          git init -q .
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            fetch -q --depth=1 "$REPO_URL" "$SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: Shellcheck
+        run: shellcheck scripts/*.sh tests/*.sh .claude/hooks/*.sh docs/assets/build.sh
+
+      - name: Guard hook tests
+        run: bash tests/test_guard.sh
+
+      - name: Settings are valid JSON
+        run: python3 -m json.tool .claude/settings.json > /dev/null
+
+      - name: Secret scan
+        # gitleaks is used when the runner has it; otherwise the same pattern
+        # net as scripts/verify.sh runs over every tracked text file.
+        run: |
+          if command -v gitleaks >/dev/null 2>&1; then
+            gitleaks dir --config .gitleaks.toml --redact .
+          else
+            echo "gitleaks not available on this runner: falling back to pattern scan"
+            pattern='AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|xox[abprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{32,}'
+            if git grep -nIE "$pattern" -- . ':!docs/assets' | grep -v 'verify:allow-secret'; then
+              echo "possible secret found"; exit 1
+            fi
+            echo "no secret pattern found"
+          fi

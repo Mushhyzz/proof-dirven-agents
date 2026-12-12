@@ -1,0 +1,17 @@
+# Secrets never enter the repository
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Per-card, per-worktree state (set by a human or the orchestrator)
+.claude/scope.txt
+.claude/settings.local.json
+STOP
+
+# Local noise
+.DS_Store
+*.log
+.worktrees/
