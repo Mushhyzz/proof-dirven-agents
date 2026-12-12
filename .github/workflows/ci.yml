@@ -33,6 +33,12 @@ jobs:
       - name: Guard hook tests
         run: bash tests/test_guard.sh
 
+      - name: Orchestrator tests
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+          python3 -m unittest discover -s tests -p 'test_*.py'
+
       - name: Settings are valid JSON
         run: python3 -m json.tool .claude/settings.json > /dev/null
 

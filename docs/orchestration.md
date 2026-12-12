@@ -1,6 +1,6 @@
 # Orchestration: many agents, no collisions
 
-> **Status: design.** This page describes the behavior of the upcoming orchestrator script (see the roadmap). Until it ships, you can apply the same rules by hand: they are what makes running agents in parallel safe, with or without a script.
+> **Status: implemented in 0.2** by `scripts/orchestrate.py` (Python 3.11+, standard library only). The rules below are what makes running agents in parallel safe, with or without the script, and you can still apply them by hand. See [Usage](#usage) for the script.
 
 ## Goals
 
@@ -82,3 +82,33 @@ The orchestrator uses the same rules as the agents. No force-push, no history re
 - One log line per state change (card, from, to, reason, time).
 - A batched list of questions and `needs-human` cards.
 - A summary at the end of each run: cards done (with SHAs and verdicts), blocked cards and why, cost, and duration.
+
+## Usage
+
+`scripts/orchestrate.py` implements this page. It reads `orchestrate.conf` (key=value, commented) and the cards in `cards/` (format: `templates/card.md`; see `examples/cards/`).
+
+```bash
+python3 scripts/orchestrate.py --dry-run            # print the plan, write nothing
+python3 scripts/orchestrate.py --parallel 3         # three writers at once
+python3 scripts/orchestrate.py --budget 20          # stop starting cards above ~20 USD
+touch STOP                                          # no new card starts; running ones finish
+python3 scripts/orchestrate.py --lift-stop          # the only way the script removes STOP
+python3 scripts/orchestrate.py --resume             # re-verify and re-review cards in `review` that have commits
+```
+
+What it does, step by step:
+
+1. Takes the single-instance lock (`.orchestrator/run.lock`); a second launch, dry runs included, exits with code 2.
+2. Recovers a dead run: stale locks are released, `in-progress` cards go back to `todo` (or to `review` when commits exist), uncommitted changes are saved as `<card>.recovered.patch` next to the card. Nothing is reset or cleaned.
+3. Runs `scripts/preflight.sh` once (exit code 3 when red, no card starts).
+4. Picks the highest-priority `todo` card, oldest first (`Created` field, else the commit date), whose dependencies are `done` and whose scope doesn't overlap a running card. A card with no declared scope runs alone.
+5. Creates the card lock (exclusive create), a worktree `.worktrees/<card>` on branch `card/<card>`, and writes `.claude/scope.txt` there.
+6. Starts a headless `writer_cmd` session with a prompt built from the card.
+7. Marks the card `done` only if the branch has commits, `verify_cmd` prints `VERIFY: PASS`, and a fresh `reviewer_cmd` session ends with `VERDICT: PASS`. Otherwise the card goes back to `todo` ("to redo": no commits, verify red, verdict CHANGES) or to `review` ("to review": verdict BLOCKED or missing), with the reason appended to the card under `## Orchestrator log`. After `max_attempts` redos it becomes `needs-human`.
+8. Writes `.orchestrator/reports/run-<time>.md`: each card, its outcome, commit, cost and reason.
+
+A session that fails with output matching `usage_limit_regex` is a usage limit, not a card failure: the card returns to its previous status, no new card starts, and the run ends cleanly. The budget uses `total_cost_usd` from `claude -p --output-format json`; sessions that print no cost count as zero.
+
+Exit codes: 0 clean end (including usage limit or STOP during the run), 2 another instance, 3 preflight red, 4 STOP present at start.
+
+The worktrees and branches are left in place for you to merge; the script never pushes, merges, resets or deletes anything.

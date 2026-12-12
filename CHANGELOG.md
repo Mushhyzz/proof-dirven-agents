@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+### Added
+- `scripts/orchestrate.py`: the orchestrator (Python 3.11+, standard library
+  only). Card queue by priority then age with dependencies, one lock per card,
+  one git worktree per running card, disjoint scopes, parallel headless
+  writers, a proof gate (commits, `VERIFY: PASS`, fresh reviewer
+  `VERDICT: PASS`), STOP file with `--lift-stop`, usage-limit pause, crash
+  recovery, single instance, `--dry-run`, `--budget`, one report per run.
+- `orchestrate.conf`, `examples/cards/`, and `tests/test_orchestrate.py` with a
+  fake agent in `tests/fixtures/`.
+- CI runs the Python tests.
+
+### Changed
+- `docs/orchestration.md` documents the script (usage section); both READMEs
+  list the orchestrator in 0.2.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added
