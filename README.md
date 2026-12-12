@@ -1,63 +1,77 @@
-# proof-driven-agents
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="proof-driven-agents" width="100%">
+</p>
 
-[Français](README.fr.md) · [Method](docs/method.md) · [One-page PDF](docs/method.pdf) · MIT license
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-14b8a6?labelColor=0f172a&style=flat-square" alt="license: MIT"> <img src="https://img.shields.io/badge/Claude_Code-ready-7c3aed?labelColor=0f172a&style=flat-square" alt="Claude Code ready"> <img src="https://img.shields.io/badge/method-proof--driven-2563eb?labelColor=0f172a&style=flat-square" alt="method: proof-driven"> <img src="https://img.shields.io/badge/PRs-welcome-ec4899?labelColor=0f172a&style=flat-square" alt="PRs welcome"> <img src="https://img.shields.io/badge/template-use_this_template-f59e0b?labelColor=0f172a&style=flat-square" alt="template">
+</p>
+
+<p align="center">
+  <a href="#why">Why</a> · <a href="#loop">Loop</a> · <a href="#layers">Layers</a> · <a href="#rules">Rules</a> · <a href="#start">Get started</a> · <a href="#adoption">Adoption</a> · <a href="#map">Map</a> · <a href="#faq">FAQ</a> · <a href="#roadmap">Roadmap</a>
+</p>
+
+<p align="center">
+  <a href="README.fr.md">Français</a> · <a href="docs/method.md">Method</a> · <a href="docs/method.pdf">One-page PDF</a> · <a href="LICENSE">MIT license</a>
+</p>
 
 A template repository for software projects built with Claude Code, where an agent's work counts only once it has been **proven**. "Done" means a failing test that now passes, command output you can read, and a verdict from a reviewer that never saw the author's reasoning. The method is a ten-step loop and six layers of practice. The environment enforces it with permission rules, a guard hook, verification scripts and templates, so you don't have to rely on the agent following instructions.
 
 ![Overview: the ten-step loop, the six layers and the six golden rules](docs/assets/method-overview.png)
 
-> **Use this template.** On GitHub, click **Use this template** → *Create a new repository*. You get a copy of this tree with a fresh history. Then follow [Get started in 10 minutes](#get-started-in-10-minutes).
+> [!TIP]
+> **Use this template.** On GitHub, click **Use this template** → *Create a new repository*. You get a copy of this tree with a fresh history. Then follow [Get started in 10 minutes](#start).
 
-## Why
+## <a id="why"></a><img src="docs/assets/icons/section-why.svg" width="22" height="22" align="top" alt=""> Why
 
 Coding agents are fast and fluent, and that fluency is the problem: an agent can report that tests pass when it never ran them, or write a test that passes before the feature exists. It can quietly edit files it was never asked to touch. Asking the agent to be careful doesn't fix this. This template sets up the opposite default. Every step has to leave evidence, a separate agent checks that evidence, and anything dangerous is blocked by a mechanism rather than by a sentence in a prompt.
 
-## The loop
+## <a id="loop"></a><img src="docs/assets/icons/section-loop.svg" width="22" height="22" align="top" alt=""> The loop
 
 ![The ten-step loop](docs/assets/loop.svg)
 
 Each card (one unit of work) goes through ten steps. A step starts only when the previous one has produced its proof.
 
-| # | Step | Proof required before moving on |
-|---|------|---------------------------------|
-| 1 | **Specify** | Acceptance criteria that a test or a command can check |
-| 2 | **Plan** | Steps, files touched and risks, approved by a human or the architect |
-| 3 | **Red test** | Test output that fails *on an assertion*, not on an import or config error |
-| 4 | **Code** | The smallest change that turns the test green, inside the card's scope |
-| 5 | **Verify** | `scripts/verify.sh` prints `VERIFY: PASS` (scope, secrets, types, lint, tests) |
-| 6 | **Review** | A fresh-context reviewer's verdict: pass 1 conformance, pass 2 quality |
-| 7 | **Fix** | Findings addressed. After two failed attempts, restart in a fresh context with the cause written down |
-| 8 | **Commit** | Small commits on one topic. Test and implementation can be separate commits |
-| 9 | **Integrate** | The full suite is green on the integration branch before anything reaches `main` |
-| 10 | **Learn** | A trap that happened twice becomes a local rule, which is kept only if the evals improve |
+| | # | Step | Proof required before moving on |
+|:-:|:-:|------|---------------------------------|
+| <img src="docs/assets/icons/step-01-specify.svg" width="20" height="20" align="top" alt=""> | 1 | **Specify** | Acceptance criteria that a test or a command can check |
+| <img src="docs/assets/icons/step-02-plan.svg" width="20" height="20" align="top" alt=""> | 2 | **Plan** | Steps, files touched and risks, approved by a human or the architect |
+| <img src="docs/assets/icons/step-03-red-test.svg" width="20" height="20" align="top" alt=""> | 3 | **Red test** | Test output that fails *on an assertion*, not on an import or config error |
+| <img src="docs/assets/icons/step-04-code.svg" width="20" height="20" align="top" alt=""> | 4 | **Code** | The smallest change that turns the test green, inside the card's scope |
+| <img src="docs/assets/icons/step-05-verify.svg" width="20" height="20" align="top" alt=""> | 5 | **Verify** | `scripts/verify.sh` prints `VERIFY: PASS` (scope, secrets, types, lint, tests) |
+| <img src="docs/assets/icons/step-06-review.svg" width="20" height="20" align="top" alt=""> | 6 | **Review** | A fresh-context reviewer's verdict: pass 1 conformance, pass 2 quality |
+| <img src="docs/assets/icons/step-07-fix.svg" width="20" height="20" align="top" alt=""> | 7 | **Fix** | Findings addressed. After two failed attempts, restart in a fresh context with the cause written down |
+| <img src="docs/assets/icons/step-08-commit.svg" width="20" height="20" align="top" alt=""> | 8 | **Commit** | Small commits on one topic. Test and implementation can be separate commits |
+| <img src="docs/assets/icons/step-09-integrate.svg" width="20" height="20" align="top" alt=""> | 9 | **Integrate** | The full suite is green on the integration branch before anything reaches `main` |
+| <img src="docs/assets/icons/step-10-learn.svg" width="20" height="20" align="top" alt=""> | 10 | **Learn** | A trap that happened twice becomes a local rule, which is kept only if the evals improve |
 
 Details, failure handling and examples: [docs/loop.md](docs/loop.md).
 
-## The six layers
+## <a id="layers"></a><img src="docs/assets/icons/section-layers.svg" width="22" height="22" align="top" alt=""> The six layers
 
 ![The six layers](docs/assets/layers.svg)
 
-Each layer depends on the one below it. If the lower layer is missing, the upper one fails, often without anyone noticing.
+> [!IMPORTANT]
+> Each layer depends on the one below it. If the lower layer is missing, the upper one fails, often without anyone noticing.
 
-1. **Foundation**: everything versioned, an off-machine backup, secrets outside the repository, pinned dependencies, a reproducible environment.
-2. **Instructions**: context in layers (global → project → folder → role), a short `CLAUDE.md`, skills loaded on demand, and hooks that enforce what really matters.
-3. **Loop**: the ten steps above, run on every card.
-4. **Orchestration**: several agents without collisions. A prioritized queue, one lock per card, disjoint scopes, a STOP file, and recovery after a crash.
-5. **Measurement**: replayable evals that show whether a change to the method helped.
-6. **Human**: decides, approves, and owns the irreversible (deploys, deletions, spending).
+<table>
+<tr><td width="40" align="center"><img src="docs/assets/icons/layer-1-foundation.svg" width="26" height="26" align="top" alt=""></td><td><b>1. Foundation</b></td><td>everything versioned, an off-machine backup, secrets outside the repository, pinned dependencies, a reproducible environment.</td></tr>
+<tr><td width="40" align="center"><img src="docs/assets/icons/layer-2-instructions.svg" width="26" height="26" align="top" alt=""></td><td><b>2. Instructions</b></td><td>context in layers (global → project → folder → role), a short <code>CLAUDE.md</code>, skills loaded on demand, and hooks that enforce what really matters.</td></tr>
+<tr><td width="40" align="center"><img src="docs/assets/icons/layer-3-loop.svg" width="26" height="26" align="top" alt=""></td><td><b>3. Loop</b></td><td>the ten steps above, run on every card.</td></tr>
+<tr><td width="40" align="center"><img src="docs/assets/icons/layer-4-orchestration.svg" width="26" height="26" align="top" alt=""></td><td><b>4. Orchestration</b></td><td>several agents without collisions. A prioritized queue, one lock per card, disjoint scopes, a STOP file, and recovery after a crash.</td></tr>
+<tr><td width="40" align="center"><img src="docs/assets/icons/layer-5-measurement.svg" width="26" height="26" align="top" alt=""></td><td><b>5. Measurement</b></td><td>replayable evals that show whether a change to the method helped.</td></tr>
+<tr><td width="40" align="center"><img src="docs/assets/icons/layer-6-human.svg" width="26" height="26" align="top" alt=""></td><td><b>6. Human</b></td><td>decides, approves, and owns the irreversible (deploys, deletions, spending).</td></tr>
+</table>
 
 More in [docs/layers.md](docs/layers.md).
 
-## Six golden rules
+## <a id="rules"></a><img src="docs/assets/icons/section-rules.svg" width="22" height="22" align="top" alt=""> Six golden rules
 
-1. **One rule, one place.** Put each instruction at the most local level that works, and keep `CLAUDE.md` short.
-2. **Prove with output.** Trust command output, never the agent's own claim that something works.
-3. **Test before code.** The test must fail first, and fail because the behavior is missing.
-4. **One agent, one scope.** Disjoint files, its own worktree, a reserved card.
-5. **Keep what measures better.** A new rule stays only if the evals improve.
-6. **The irreversible stays human.** Deploys, deletions, spending and history rewrites need a person.
+<table>
+<tr><td width="33%" valign="top" align="center"><img src="docs/assets/icons/rule-1-one-place.svg" width="36" height="36" align="top" alt=""><br><b>One rule, one place</b><br>Put each instruction at the most local level that works, and keep <code>CLAUDE.md</code> short.</td><td width="33%" valign="top" align="center"><img src="docs/assets/icons/rule-2-prove-output.svg" width="36" height="36" align="top" alt=""><br><b>Prove with output</b><br>Trust command output, never the agent's own claim that something works.</td><td width="33%" valign="top" align="center"><img src="docs/assets/icons/rule-3-test-first.svg" width="36" height="36" align="top" alt=""><br><b>Test before code</b><br>The test must fail first, and fail because the behavior is missing.</td></tr>
+<tr><td width="33%" valign="top" align="center"><img src="docs/assets/icons/rule-4-one-scope.svg" width="36" height="36" align="top" alt=""><br><b>One agent, one scope</b><br>Disjoint files, its own worktree, a reserved card.</td><td width="33%" valign="top" align="center"><img src="docs/assets/icons/rule-5-keep-measured.svg" width="36" height="36" align="top" alt=""><br><b>Keep what measures better</b><br>A new rule stays only if the evals improve.</td><td width="33%" valign="top" align="center"><img src="docs/assets/icons/rule-6-human-irreversible.svg" width="36" height="36" align="top" alt=""><br><b>The irreversible stays human</b><br>Deploys, deletions, spending and history rewrites need a person.</td></tr>
+</table>
 
-## Get started in 10 minutes
+## <a id="start"></a><img src="docs/assets/icons/section-start.svg" width="22" height="22" align="top" alt=""> Get started in 10 minutes
 
 Prerequisites: `git`, `bash`, `python3` (the guard hook uses it), and Claude Code.
 
@@ -71,9 +85,10 @@ Prerequisites: `git`, `bash`, `python3` (the guard hook uses it), and Claude Cod
    ```
 5. **Write your first card.** Copy `templates/card.md` to a `cards/` folder (or your issue tracker), fill in the acceptance criteria and scope, then ask Claude Code to work it with the `spec`, `red-test` and `verify` skills. Finish with the `reviewer` agent.
 
-To confine an agent to part of the tree, list allowed paths in `.claude/scope.txt` (see [examples/scope.txt](examples/scope.txt)). The guard hook then refuses writes outside it, and `scripts/verify.sh` rejects a diff that strays.
+> [!NOTE]
+> To confine an agent to part of the tree, list allowed paths in `.claude/scope.txt` (see [examples/scope.txt](examples/scope.txt)). The guard hook then refuses writes outside it, and `scripts/verify.sh` rejects a diff that strays.
 
-## Adoption path
+## <a id="adoption"></a><img src="docs/assets/icons/section-adoption.svg" width="22" height="22" align="top" alt=""> Adoption path
 
 ![Adoption path](docs/assets/adoption.svg)
 
@@ -89,7 +104,7 @@ To confine an agent to part of the tree, list allowed paths in `.claude/scope.tx
 
 See [docs/adoption.md](docs/adoption.md).
 
-## Repository map
+## <a id="map"></a><img src="docs/assets/icons/section-map.svg" width="22" height="22" align="top" alt=""> Repository map
 
 ```
 .
@@ -112,26 +127,41 @@ See [docs/adoption.md](docs/adoption.md).
 └── .github/                     CI (no third-party actions), issue templates
 ```
 
-## FAQ
+## <a id="faq"></a><img src="docs/assets/icons/section-faq.svg" width="22" height="22" align="top" alt=""> FAQ
 
-**Does it cost more tokens?** Per card, yes. The red test, the verification and the separate review all cost something. The bet is that fewer cards get reopened and less human time goes into cleanup. Don't take that on faith: measure it with the evals in [docs/measuring.md](docs/measuring.md), comparing first-pass success, reopen rate and cost per task.
+<details>
+<summary><b>Does it cost more tokens?</b></summary>
 
-**Which models?** The method doesn't depend on a particular model. A common split is a stronger model to plan and review and a faster one to write code, but check your own split against your evals.
+Per card, yes. The red test, the verification and the separate review all cost something. The bet is that fewer cards get reopened and less human time goes into cleanup. Don't take that on faith: measure it with the evals in [docs/measuring.md](docs/measuring.md), comparing first-pass success, reopen rate and cost per task.
 
-**When should I not use it?** For throwaway prototypes, one-off scripts, or spikes whose only goal is to learn something. There, the proof costs more than the defects it would catch. Keep the Foundation layer anyway.
+</details>
+
+<details>
+<summary><b>Which models?</b></summary>
+
+The method doesn't depend on a particular model. A common split is a stronger model to plan and review and a faster one to write code, but check your own split against your evals.
+
+</details>
+
+<details>
+<summary><b>When should I not use it?</b></summary>
+
+For throwaway prototypes, one-off scripts, or spikes whose only goal is to learn something. There, the proof costs more than the defects it would catch. Keep the Foundation layer anyway.
+
+</details>
 
 More in [docs/faq.md](docs/faq.md).
 
-## Roadmap
+## <a id="roadmap"></a><img src="docs/assets/icons/section-roadmap.svg" width="22" height="22" align="top" alt=""> Roadmap
 
 - **0.1 (this version)**: method, docs, diagrams, guard hook with tests, preflight and verify scripts, skills, agents, templates, CI.
 - **Orchestrator (coming soon)**: a script that runs the queue of cards with locks, worktrees, STOP, usage-limit pauses and crash recovery, as designed in [docs/orchestration.md](docs/orchestration.md).
 - Later: an eval runner that replays `evals/` and writes the comparison table.
 
-## Contributing and security
+## <a id="contributing"></a><img src="docs/assets/icons/section-security.svg" width="22" height="22" align="top" alt=""> Contributing and security
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Changes to the method follow the method: a card, proof, and evals for anything that claims an improvement.
 
-## License
+## <a id="license"></a><img src="docs/assets/icons/section-license.svg" width="22" height="22" align="top" alt=""> License
 
 [MIT](LICENSE) © proof-driven-agents contributors.
