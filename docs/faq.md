@@ -37,7 +37,7 @@ That is the hook doing its job: the action needs a human. Run the command yourse
 
 ### Is the guard hook a security boundary?
 
-No. It is a safety net against mistakes, not protection against a determined attacker. A command can be obfuscated in ways that pattern matching won't catch. Real boundaries are the operating system (a container, a separate user, no production credentials on the machine), the permission rules, and the human approving irreversible actions.
+No. It is a first barrier, not isolation: a safety net against mistakes, not protection against a determined attacker. A command can be obfuscated in ways that pattern matching won't catch. Real boundaries are the operating system (a container or devcontainer, a separate user, a worktree per card, no production credentials on the machine), `permissions.deny` rules, and the human approving irreversible actions. A minimal [devcontainer example](../.devcontainer/devcontainer.json) is included.
 
 ### Does it work with other coding agents?
 

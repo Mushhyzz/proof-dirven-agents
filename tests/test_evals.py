@@ -236,6 +236,18 @@ class Comparing(Base):
         pricier = [rec("E", True, cost=0.50), rec("E", False, cost=0.50), rec("E", True, cost=0.50)]
         self.assertEqual(self.v(a, pricier), "reject")
 
+    def test_stats_standard_deviation(self):
+        st = self.stats([rec("E", True, cost=0.10, dur=10), rec("E", True, cost=0.20, dur=20), rec("E", True, cost=0.30, dur=30)])
+        self.assertAlmostEqual(st["cost_sd"], 0.10)  # sample sd (n - 1)
+        self.assertAlmostEqual(st["dur_sd"], 10.0)
+        self.assertEqual(self.stats([rec("E", True)])["cost_sd"], 0.0)  # one run: no spread
+
+    def test_compare_table_shows_spread(self):
+        a = [rec("E", True, cost=0.10), rec("E", True, cost=0.30), rec("E", True, cost=0.20)]
+        table = evals.build_table("A", "B", a, a)
+        self.assertIn("$0.20 ±0.10", table)
+        self.assertIn("standard deviation", table)
+
     def test_inconclusive_few_runs(self):
         self.assertEqual(self.v([rec("E", True)] * 2, [rec("E", True, cost=0.01)] * 3), "inconclusive")
         self.assertEqual(self.v([rec("E", True)] * 3, [rec("E", False)] * 2), "inconclusive")

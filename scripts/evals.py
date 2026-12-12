@@ -277,9 +277,20 @@ def load_results(root: Path, conf: dict, label: str) -> list[dict]:
     return [json.loads(ln) for ln in path.read_text().splitlines() if ln.strip()]
 
 
+def sd(values: list[float]) -> float:
+    """Sample standard deviation (n - 1); 0 with fewer than two values."""
+    n = len(values)
+    if n < 2:
+        return 0.0
+    m = sum(values) / n
+    return (sum((v - m) ** 2 for v in values) / (n - 1)) ** 0.5
+
+
 def stats(runs: list[dict]) -> dict:
     n = len(runs)
     return {"n": n,
+            "cost_sd": sd([r["cost"] for r in runs]),
+            "dur_sd": sd([r["duration_s"] for r in runs]),
             "rate": sum(1 for r in runs if r["pass"]) / n if n else 0.0,
             "cost": sum(r["cost"] for r in runs) / n if n else 0.0,
             "dur": sum(r["duration_s"] for r in runs) / n if n else 0.0}
@@ -319,8 +330,8 @@ def pct(x: float) -> str:
 
 def row(name: str, a: dict, b: dict) -> str:
     return (f"| {name} | {a['n']}/{b['n']} | {a['rate'] * 100:.0f}% | {b['rate'] * 100:.0f}% "
-            f"| {(b['rate'] - a['rate']) * 100:+.0f} pts | ${a['cost']:.2f} | ${b['cost']:.2f} "
-            f"| {pct(rel(a['cost'], b['cost']))} | {a['dur']:.0f}s | {b['dur']:.0f}s "
+            f"| {(b['rate'] - a['rate']) * 100:+.0f} pts | ${a['cost']:.2f} ±{a['cost_sd']:.2f} | ${b['cost']:.2f} ±{b['cost_sd']:.2f} "
+            f"| {pct(rel(a['cost'], b['cost']))} | {a['dur']:.0f}s ±{a['dur_sd']:.0f} | {b['dur']:.0f}s ±{b['dur_sd']:.0f} "
             f"| {pct(rel(a['dur'], b['dur']))} | {verdict(a, b)} |")
 
 
@@ -337,7 +348,10 @@ def build_table(la: str, lb: str, ra: list[dict], rb: list[dict]) -> str:
     out += ["", "Rule: keep only if success does not drop and at least one metric improves "
             f"(success up, or mean cost or time down by more than {NOISE * 100:.0f}%). "
             f"Inconclusive with fewer than {MIN_RUNS} runs on either side, or when nothing moves beyond "
-            "noise. Reject when success drops, or something gets worse with no gain."]
+            "noise. Reject when success drops, or something gets worse with no gain.",
+            "", "Cost and time are the mean ± the sample standard deviation across runs. "
+            "Three runs are a starting threshold, not statistical proof: when the spread is as large as "
+            "the delta, run more repeats."]
     return "\n".join(out) + "\n"
 
 

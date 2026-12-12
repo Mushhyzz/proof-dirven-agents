@@ -11,13 +11,19 @@ hook and configuration. The parts with security relevance are:
 
 ## What the guard hook is and is not
 
-The guard hook and the permission rules reduce the impact of **mistakes** by
-an agent (a destructive git command, reading a `.env` file, writing outside
-the card's scope). They are **not a sandbox** and do not stop a determined
-attacker: commands can be obfuscated beyond what pattern matching sees. For
-real isolation, run agents in a container or as a separate user, with no
-production credentials on the machine, and keep irreversible actions behind
-a human.
+`.claude/hooks/guard.sh` is a **first barrier, not isolation**. It and the
+permission rules reduce the impact of **mistakes** by an agent (a destructive
+git command, reading a `.env` file, writing outside the card's scope). They do
+not contain a process and do not stop a determined attacker: commands can be
+obfuscated beyond what pattern matching sees, and an allowed tool can do
+things the hook never inspects. Do not rely on them alone:
+
+- add `permissions.deny` rules for what an agent must never do;
+- isolate the operating system: a container or devcontainer (see
+  [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json)), a
+  separate unprivileged user, and a git worktree per card;
+- keep production credentials off the machine, and keep irreversible actions
+  behind a human.
 
 ## Reporting a vulnerability
 

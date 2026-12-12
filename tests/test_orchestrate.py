@@ -212,6 +212,20 @@ class TestLocksAndScopes(Base):
         self.assertTrue(o([], ["src/b/"]))
 
 
+class TestProfilesField(Base):
+    def test_card_profiles_reach_verify_as_env(self):
+        out = self.tmp / "seen.txt"
+        hook = self.tmp / "v.sh"
+        hook.write_text(f"#!/bin/sh\necho \"[$PROFILES]\" >> {out}\necho 'VERIFY: PASS'\n")
+        hook.chmod(0o755)
+        self.write_conf(verify_cmd=str(hook))
+        self.card("a", prio="P0", body="Profiles: saas, security")
+        self.card("b", prio="P1", body="Profiles: none")
+        self.commit_all()
+        self.run_orch()
+        self.assertEqual(out.read_text().split(), ["[saas,security]", "[]"])
+
+
 class TestStopAndLimits(Base):
     def test_stop_during_run_starts_nothing_new(self):
         self.card("a", prio="P0", body="FAKE-STOP: yes")
@@ -219,9 +233,33 @@ class TestStopAndLimits(Base):
         self.commit_all()
         self.run_orch()
         self.assertEqual(self.started_order(), ["a"])
-        self.assertEqual(self.status("a"), "done")  # the running card finished
         self.assertEqual(self.status("b"), "todo")
         self.assertTrue((self.root / "STOP").exists())  # never removed silently
+
+    def test_stop_after_writer_skips_verify_and_review(self):
+        self.card("a", prio="P0", body="FAKE-STOP: yes")
+        self.commit_all()
+        self.run_orch()
+        roles = [r for _, c, r, k in self.events() if k == "start"]
+        self.assertEqual(roles, ["writer"])  # no reviewer session after STOP
+        self.assertEqual(self.status("a"), "review")  # resumable, commits kept
+        self.assertFalse((self.root / ".orchestrator" / "locks" / "a.lock").exists())
+        self.assertIn("STOP", self.text("a"))
+        # an explicit lift resumes at verify and finishes the card
+        r = self.run_orch("--lift-stop", "--resume")
+        self.assertEqual(self.status("a"), "done", r.stdout)
+
+    def test_stop_during_verify_skips_review(self):
+        hook = self.tmp / "verify_stop.sh"
+        hook.write_text(f"#!/bin/sh\ntouch {self.root}/STOP\necho 'VERIFY: PASS'\n")
+        hook.chmod(0o755)
+        self.write_conf(verify_cmd=str(hook))
+        self.card("a", prio="P0")
+        self.commit_all()
+        self.run_orch()
+        roles = [r for _, c, r, k in self.events() if k == "start"]
+        self.assertEqual(roles, ["writer"])
+        self.assertEqual(self.status("a"), "review")
 
     def test_stop_present_at_start(self):
         self.card("a")
@@ -288,12 +326,71 @@ class TestRecoveryAndInstance(Base):
         self.assertIn("recovered", self.text("a"))
         self.assertFalse((self.root / ".orchestrator" / "locks" / "a.lock").exists())
 
-    def test_old_lock_is_stale_even_if_pid_lives(self):
+    def test_old_start_with_live_pid_is_not_stale(self):
         self.card("a", status="in-progress")
         self.commit_all()
         self.make_lock("a", os.getpid(), started=time.time() - 100 * 3600)
+        lock = self.root / ".orchestrator" / "locks" / "a.lock"
+        self.assertFalse(orchestrate.lock_is_stale(lock, 10))
+
+    def lock_data(self, **kw):
+        import json
+        import socket
+        d = {"card": "a", "pid": os.getpid(), "host": socket.gethostname(),
+             "started": time.time() - 3600, "heartbeat": time.time(),
+             "pstart": orchestrate.process_start(os.getpid())}
+        d.update(kw)
+        p = self.tmp / "t.lock"
+        p.write_text(json.dumps(d))
+        return p
+
+    def test_stale_rules(self):
+        self.assertFalse(orchestrate.lock_is_stale(self.lock_data(), 10))
+        # other host: only the heartbeat decides
+        self.assertFalse(orchestrate.lock_is_stale(self.lock_data(host="other-host"), 10))
+        self.assertTrue(orchestrate.lock_is_stale(
+            self.lock_data(host="other-host", heartbeat=time.time() - 3600), 10))
+        # same host, pid dead: stale at once, whatever the heartbeat
+        self.assertTrue(orchestrate.lock_is_stale(self.lock_data(pid=self.dead_pid()), 10))
+        # same host, pid alive but a different process (pid reuse)
+        if orchestrate.process_start(os.getpid()):
+            self.assertTrue(orchestrate.lock_is_stale(self.lock_data(pstart="not-this-process"), 10))
+        # unreadable lock
+        bad = self.tmp / "bad.lock"
+        bad.write_text("{")
+        self.assertTrue(orchestrate.lock_is_stale(bad, 10))
+
+    def test_heartbeat_refreshes_the_lock(self):
+        p = self.tmp / "h.lock"
+        orchestrate.create_lock(p, "h")
+        first = orchestrate.read_lock(p)["heartbeat"]
+        time.sleep(0.05)
+        orchestrate.touch_heartbeat(p)
+        data = orchestrate.read_lock(p)
+        self.assertGreater(data["heartbeat"], first)
+        self.assertEqual(data["card"], "h")
+        self.assertEqual(data["pid"], os.getpid())
+
+    def test_running_card_beats_while_working(self):
+        self.write_conf(lock_heartbeat_seconds="0.1")
+        self.card("a", prio="P0", body="FAKE-SLEEP: 4")
+        self.commit_all()
+        import threading
+        seen = set()
+        lockp = self.root / ".orchestrator" / "locks" / "a.lock"
+
+        def watch():
+            end = time.time() + 30
+            while time.time() < end and len(seen) < 2:
+                d = orchestrate.read_lock(lockp)
+                if d and d.get("heartbeat"):
+                    seen.add(d["heartbeat"])
+                time.sleep(0.05)
+        t = threading.Thread(target=watch)
+        t.start()
         self.run_orch()
-        self.assertEqual(self.status("a"), "done")
+        t.join()
+        self.assertGreater(len(seen), 1, seen)
 
     def test_recovery_keeps_commits_and_saves_patch(self):
         self.card("a", status="in-progress")
@@ -310,6 +407,27 @@ class TestRecoveryAndInstance(Base):
         self.assertEqual((wt / "f.txt").read_text(), "uncommitted edit\n")  # nothing reset
         self.assertIn("uncommitted edit", (self.root / "cards" / "a.recovered.patch").read_text())
         self.assertEqual(self.started_order(), [])  # not restarted behind anyone's back
+
+    def test_recovery_saves_untracked_contents_with_cap(self):
+        self.card("a", status="in-progress")
+        self.commit_all()
+        wt = self.root / ".worktrees" / "a"
+        sh("git", "worktree", "add", str(wt), "-b", "card/a", "main", cwd=self.root)
+        (wt / "new.txt").write_text("brand new content\n")
+        (wt / "big.bin").write_bytes(b"x" * 5000)
+        self.write_conf(recover_untracked_max_mb="0.001")  # about 1 KB per file
+        self.make_lock("a", self.dead_pid())
+        self.run_orch()
+        import tarfile
+        arc = self.root / "cards" / "a.recovered-untracked.tar.gz"
+        self.assertTrue(arc.exists())
+        with tarfile.open(arc) as t:
+            names = t.getnames()
+            self.assertEqual(names, ["new.txt"])
+            self.assertEqual(t.extractfile("new.txt").read(), b"brand new content\n")
+        header = (self.root / "cards" / "a.recovered.patch").read_text()
+        self.assertIn("skipped (over cap): big.bin", header)
+        self.assertEqual((wt / "new.txt").read_text(), "brand new content\n")
 
     def test_single_instance(self):
         self.card("a")

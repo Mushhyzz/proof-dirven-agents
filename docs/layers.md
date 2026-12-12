@@ -10,8 +10,8 @@ Each layer depends on the one below it. A sophisticated orchestration on top of 
 
 - **Everything versioned.** Git from the very first line, including the instructions, skills, hooks and evals. They are code.
 - **Off-machine backup.** A remote, or a second disk on a schedule. Try a restore once, because a backup that has never been restored is only a guess.
-- **Secrets outside the repository.** Use environment variables from a vault or a secrets manager, and never commit them. `.gitignore` covers `.env*`, the guard hook blocks reading them, and gitleaks scans for leaks.
-- **Reproducible environment.** Pin language versions, commit the lockfiles, and use a container or a dev environment definition. A fresh clone should build with one documented command.
+- **Secrets outside the repository.** Use environment variables from a vault or a secrets manager, and never commit them. `.gitignore` covers `.env*`, the guard hook blocks reading them, and gitleaks scans for leaks. The guard hook is a first barrier, not isolation: for real containment add `permissions.deny` rules and OS isolation (a container or devcontainer, a separate user, a worktree per card).
+- **Reproducible environment.** Pin language versions, commit the lockfiles, and use a container or a dev environment definition (an example is in `.devcontainer/devcontainer.json`). A fresh clone should build with one documented command.
 - **Pinned dependencies,** including CI actions (by full commit SHA) and any agent plugins or MCP servers.
 
 Proof: clone into an empty directory, build, and run the tests.

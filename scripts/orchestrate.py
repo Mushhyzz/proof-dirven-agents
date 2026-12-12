@@ -28,6 +28,7 @@ import shlex
 import socket
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -44,7 +45,9 @@ DEFAULTS = {
     "verify_cmd": "scripts/verify.sh",
     "preflight_cmd": "",
     "usage_limit_regex": r"usage limit|rate[ _-]?limit|overloaded|\b429\b|limit will reset",
-    "lock_stale_hours": "6",
+    "lock_stale_minutes": "10",
+    "lock_heartbeat_seconds": "30",
+    "recover_untracked_max_mb": "5",
     "session_timeout_minutes": "60",
     "parallel": "1",
     "max_attempts": "2",
@@ -105,6 +108,8 @@ def parse_card(path: Path) -> dict:
         "status": status,
         "priority": int(prio.group(1)) if prio else 2,
         "depends": deps,
+        "profiles": [x for x in re.split(r"[,\s]+", get_field(text, "Profiles").lower())
+                     if x and x not in ("none", "-", "n/a") and not x.startswith("<")],
         "scope": parse_scope(text),
         "created": created_epoch(path, get_field(text, "Created")),
     }
@@ -221,13 +226,61 @@ def read_lock(path: Path) -> dict | None:
         return None
 
 
-def lock_is_stale(path: Path, stale_hours: float) -> bool:
+def process_start(pid: int) -> str:
+    """Start time of a process as an opaque string, or "" when it cannot be read.
+
+    Used with the pid to tell the original process from an unrelated one that
+    got the same pid later. Linux reads /proc/<pid>/stat, other systems use
+    `ps -o lstart=`. When neither works the pid check alone applies.
+    """
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text()
+        return "proc:" + raw.rsplit(")", 1)[1].split()[19]  # field 22, starttime
+    except (OSError, IndexError):
+        pass
+    try:
+        p = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+        return "ps:" + " ".join(p.stdout.split()) if p.returncode == 0 and p.stdout.strip() else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def same_process_alive(data: dict) -> bool:
+    """True when the pid in a lock is alive here and is still the process that took the lock."""
+    pid = int(data.get("pid", 0))
+    if not pid_alive(pid):
+        return False
+    recorded = data.get("pstart", "")
+    current = process_start(pid) if recorded else ""
+    return not (recorded and current and recorded != current)
+
+
+def lock_is_stale(path: Path, stale_minutes: float) -> bool:
+    """A lock is stale when its owner is gone, never just because it is old.
+
+    Same host: stale when the pid is dead or belongs to another process now
+    (pid reuse). A live owner is never stale, however long it runs.
+    Other host: the pid cannot be checked, so stale when the heartbeat is older
+    than stale_minutes. Unreadable locks are stale.
+    """
     data = read_lock(path)
     if data is None:
         return True
-    if time.time() - float(data.get("started", 0)) > stale_hours * 3600:
-        return True
-    return data.get("host") == socket.gethostname() and not pid_alive(int(data.get("pid", 0)))
+    if data.get("host") == socket.gethostname():
+        return not same_process_alive(data)
+    beat = float(data.get("heartbeat", data.get("started", 0)))
+    return time.time() - beat > stale_minutes * 60
+
+
+def touch_heartbeat(path: Path) -> None:
+    """Refresh the heartbeat of a lock this process owns (atomic replace; no-op if gone)."""
+    data = read_lock(path)
+    if data is None:
+        return
+    data["heartbeat"] = time.time()
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data))
+    os.replace(tmp, path)
 
 
 def create_lock(path: Path, card: str) -> bool:
@@ -236,9 +289,11 @@ def create_lock(path: Path, card: str) -> bool:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except FileExistsError:
         return False
+    now = time.time()
     with os.fdopen(fd, "w") as f:
         json.dump({"card": card, "pid": os.getpid(), "host": socket.gethostname(),
-                   "started": time.time(), "at": now_iso()}, f)
+                   "pstart": process_start(os.getpid()),
+                   "started": now, "heartbeat": now, "at": now_iso()}, f)
     return True
 
 
@@ -311,7 +366,9 @@ class Orchestrator:
         self.base = conf["base_branch"]
         self.parallel = args.parallel or int(conf["parallel"])
         self.limit_re = re.compile(conf["usage_limit_regex"], re.I)
-        self.stale_h = float(conf["lock_stale_hours"])
+        self.stale_m = float(conf["lock_stale_minutes"])
+        self.beat_s = float(conf["lock_heartbeat_seconds"])
+        self.untracked_cap = int(float(conf["recover_untracked_max_mb"]) * 1024 * 1024)
         self.timeout_s = float(conf["session_timeout_minutes"]) * 60
         self.max_attempts = int(conf["max_attempts"])
         self.results: list[dict] = []
@@ -354,7 +411,7 @@ class Orchestrator:
             if not ok_status or c["id"] in attempted:
                 continue
             lock = self.lock_path(c["id"])
-            if lock.exists() and not lock_is_stale(lock, self.stale_h):
+            if lock.exists() and not lock_is_stale(lock, self.stale_m):
                 out.append((c, "locked"))
             elif [d for d in c["depends"] if d not in done]:
                 out.append((c, "waiting for " + ", ".join(d for d in c["depends"] if d not in done)))
@@ -374,7 +431,7 @@ class Orchestrator:
         locks = sorted((self.state / "locks").glob("*.lock")) if (self.state / "locks").is_dir() else []
         for lock in locks:
             data = read_lock(lock) or {}
-            if not lock_is_stale(lock, self.stale_h):
+            if not lock_is_stale(lock, self.stale_m):
                 continue
             card = cards.get(data.get("card", ""))
             if card is None:
@@ -390,10 +447,21 @@ class Orchestrator:
         wt = self.worktrees / safe(card["id"])
         if wt.is_dir():
             diff = git(["diff", "HEAD"], wt).stdout
-            untracked = git(["ls-files", "--others", "--exclude-standard"], wt).stdout.split()
+            untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], wt).stdout.split("\0")
+            untracked = [u for u in untracked if u]
             if diff.strip() or untracked:
                 patch = card["path"].with_suffix(".recovered.patch")
-                header = "".join(f"# untracked: {u}\n" for u in untracked)
+                kept, skipped = [], []
+                for u in untracked:
+                    f = wt / u
+                    ok = f.is_file() and not f.is_symlink() and f.stat().st_size <= self.untracked_cap
+                    (kept if ok else skipped).append(u)
+                if kept:
+                    with tarfile.open(card["path"].with_suffix(".recovered-untracked.tar.gz"), "w:gz") as t:
+                        for u in kept:
+                            t.add(wt / u, arcname=u, recursive=False)
+                header = "".join(f"# untracked saved in {card['path'].stem}.recovered-untracked.tar.gz: {u}\n" for u in kept)
+                header += "".join(f"# untracked skipped (over cap): {u}\n" for u in skipped)
                 patch.write_text(header + diff)
         new = WAITING if self.has_commits(card) else "todo"
         reason = "recovered after a dead run; kept committed work, no reset"
@@ -407,6 +475,9 @@ class Orchestrator:
         t0 = time.time()
         res = {"id": card["id"], "outcome": "error", "reason": "", "sha": "", "cost": 0.0, "secs": 0}
         branch = self.conf["branch_prefix"] + card["id"]
+        beat_stop = threading.Event()
+        beat = threading.Thread(target=self.heartbeat, args=(self.lock_path(card["id"]), beat_stop), daemon=True)
+        beat.start()
         try:
             wt = self.prepare_worktree(card, branch)
             resumed = previous == WAITING
@@ -417,14 +488,18 @@ class Orchestrator:
                     return self.give_back(card, previous, res, "usage limit reached during the writer session")
                 if w["timeout"]:
                     return self.finish(card, res, "redo", "writer session timed out")
+            if self.stop_file():
+                return self.stop_card(card, previous, res, "after the writer")
             ahead = commits_ahead(self.root, self.base, branch)
             if ahead == 0:
                 return self.finish(card, res, "redo", "the session produced no commits")
             res["sha"] = git(["rev-parse", "--short", "HEAD"], wt).stdout.strip()
-            ver = self.run_verify(wt)
+            ver = self.run_verify(wt, card)
             if "VERIFY: PASS" not in ver["out"] or ver["rc"] != 0:
                 tail = " | ".join([l for l in ver["out"].splitlines() if l.strip()][-4:])
                 return self.finish(card, res, "redo", f"verify did not print VERIFY: PASS ({tail})")
+            if self.stop_file():
+                return self.stop_card(card, previous, res, "after verify")
             r = self.session("reviewer", self.conf["reviewer_cmd"], card, wt, res,
                              REVIEWER_PROMPT.format(base=self.base, card_id=card["id"], card_text=card["text"],
                                                     verify_cmd=self.conf["verify_cmd"],
@@ -444,6 +519,8 @@ class Orchestrator:
             return self.finish(card, res, "review", f"orchestrator error: {e!r}")
         finally:
             res["secs"] = int(time.time() - t0)
+            beat_stop.set()
+            beat.join(timeout=5)
             self.lock_path(card["id"]).unlink(missing_ok=True)
 
     @staticmethod
@@ -462,9 +539,10 @@ class Orchestrator:
     def is_limit(self, out: dict) -> bool:
         return (out["error"] or out["timeout"]) and bool(self.limit_re.search(out["raw"]))
 
-    def run_verify(self, wt: Path) -> dict:
+    def run_verify(self, wt: Path, card: dict) -> dict:
+        env = {**os.environ, "PROFILES": ",".join(card["profiles"])}  # per-card profiles, see profiles/README.md
         try:
-            p = subprocess.run(shlex.split(self.conf["verify_cmd"]) + ["--base", self.base], cwd=wt,
+            p = subprocess.run(shlex.split(self.conf["verify_cmd"]) + ["--base", self.base], cwd=wt, env=env,
                                capture_output=True, text=True, timeout=self.timeout_s)
             return {"rc": p.returncode, "out": p.stdout + p.stderr}
         except (OSError, subprocess.SubprocessError) as e:
@@ -494,6 +572,32 @@ class Orchestrator:
         append_log(card["path"], outcome, reason)
         set_status(card["path"], status)
         self.transition(card, status, reason)
+        return res
+
+    def heartbeat(self, lock: Path, stop: threading.Event) -> None:
+        while not stop.wait(self.beat_s):
+            try:
+                touch_heartbeat(lock)
+            except OSError:
+                pass  # a missed beat is harmless; the next one retries
+
+    def stop_file(self) -> bool:
+        return (self.root / "STOP").exists()
+
+    def stop_card(self, card: dict, previous: str, res: dict, where: str) -> dict:
+        """STOP seen between stages: park the card where a later run can resume it.
+
+        Commits exist -> `review` (resume at verify). Otherwise back to its previous status.
+        Nothing is killed mid-stage, nothing is reset, and STOP is left in place.
+        """
+        branch = self.conf["branch_prefix"] + card["id"]
+        status = WAITING if commits_ahead(self.root, self.base, branch) > 0 else previous
+        reason = f"STOP file seen {where}; stopped at the stage boundary, resumable"
+        res["outcome"], res["reason"] = "stopped (STOP)", reason
+        append_log(card["path"], "stopped", reason)
+        set_status(card["path"], status)
+        self.transition(card, status, reason)
+        self.stop_reason = self.stop_reason or "STOP file present"
         return res
 
     def give_back(self, card: dict, previous: str, res: dict, reason: str) -> dict:
@@ -625,7 +729,7 @@ def instance_lock(root: Path, conf: dict, dry: bool) -> Path | None:
     lock = root / conf["state_dir"] / "run.lock"
     data = read_lock(lock) if lock.exists() else None
     if lock.exists():
-        alive = data and data.get("host") == socket.gethostname() and pid_alive(int(data.get("pid", 0)))
+        alive = data and data.get("host") == socket.gethostname() and same_process_alive(data)
         if alive and data.get("pid") != os.getpid():
             return None
         if not dry:

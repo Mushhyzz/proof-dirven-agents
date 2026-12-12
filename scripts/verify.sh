@@ -3,11 +3,12 @@
 #
 #   1. changed files stay inside .claude/scope.txt (when it exists)
 #   2. no obvious secret in added lines
-#   3. the checks listed in scripts/verify.conf, in order
+#   3. the checks listed in scripts/verify.conf, in order; a line starting with
+#      [profile] runs only when that profile is enabled (see profiles/README.md)
 #   4. git diff --stat, for the reviewer
 #
 # Stops at the first failure and prints the evidence. The script, not the
-# agent, says PASS. Usage: scripts/verify.sh [--base <ref>]
+# agent, says PASS. Usage: scripts/verify.sh [--base <ref>] [--profiles a,b]
 set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
@@ -16,9 +17,14 @@ CONF="scripts/verify.conf"
 SCOPE=".claude/scope.txt"
 
 BASE=""
-if [ "${1:-}" = "--base" ]; then
-  BASE="${2:?--base needs a ref}"
-fi
+PROFILES_ARG=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --base) BASE="${2:?--base needs a ref}"; shift 2 ;;
+    --profiles) PROFILES_ARG="${2:?--profiles needs a comma list, or none}"; shift 2 ;;
+    *) echo "verify: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
 if [ -z "$BASE" ]; then
   for ref in origin/main main; do
     if git rev-parse --verify --quiet "$ref" >/dev/null && [ "$(git rev-parse "$ref")" != "$(git rev-parse HEAD)" ]; then
@@ -91,12 +97,27 @@ if [ -n "$hits" ]; then
 fi
 echo "  ok    no secret pattern in added lines"
 
-# 3. Configured checks
+# 3. Configured checks. Active profiles: --profiles, else $PROFILES, else the
+# PROFILES= line of the conf file. The core checks (no [profile] prefix) always run.
+PROFILES_ACTIVE="${PROFILES_ARG:-${PROFILES:-}}"
+if [ -z "$PROFILES_ACTIVE" ] && [ -f "$CONF" ]; then
+  PROFILES_ACTIVE="$(sed -n 's/^PROFILES=//p' "$CONF" | tail -n 1 | tr -d '[:space:]')"
+fi
+PROFILES_ACTIVE=",$(printf '%s' "$PROFILES_ACTIVE" | tr -d '[:space:]'),"
 if [ -f "$CONF" ]; then
   log="$(mktemp)"
   trap 'rm -f "$log"' EXIT
   while IFS= read -r line; do
-    case "$line" in ''|'#'*) continue ;; esac
+    case "$line" in ''|'#'*|PROFILES=*) continue ;; esac
+    profile=""
+    if [[ "$line" =~ ^\[([A-Za-z0-9_-]+)\][[:space:]]*(.*)$ ]]; then
+      profile="${BASH_REMATCH[1]}"
+      line="${BASH_REMATCH[2]}"
+      if [[ "$PROFILES_ACTIVE" != *",$profile,"* ]]; then
+        echo "  skip  $(printf '%s' "${line%%|*}" | tr -d '[:space:]') (profile $profile not enabled)"
+        continue
+      fi
+    fi
     label="$(printf '%s' "${line%%|*}" | tr -d '[:space:]')"
     cmd="${line#*|}"
     if bash -c "$cmd" >"$log" 2>&1; then

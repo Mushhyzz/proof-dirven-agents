@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="#why">Pourquoi</a> · <a href="#loop">Boucle</a> · <a href="#layers">Couches</a> · <a href="#rules">Règles</a> · <a href="#start">Démarrer</a> · <a href="#adoption">Adoption</a> · <a href="#map">Plan</a> · <a href="#faq">FAQ</a> · <a href="#roadmap">Feuille de route</a>
+  <a href="#why">Pourquoi</a> · <a href="#loop">Boucle</a> · <a href="#layers">Couches</a> · <a href="#rules">Règles</a> · <a href="#start">Démarrer</a> · <a href="#adoption">Adoption</a> · <a href="#profiles">Profils</a> · <a href="#map">Plan</a> · <a href="#faq">FAQ</a> · <a href="#roadmap">Feuille de route</a>
 </p>
 
 <p align="center">
@@ -15,6 +15,8 @@
 </p>
 
 Un dépôt modèle pour les projets logiciels développés avec Claude Code, où le travail d'un agent ne compte qu'une fois **prouvé**. « Terminé » veut dire un test qui échouait et qui passe maintenant, une sortie de commande que l'on peut lire, et le verdict d'un relecteur qui n'a jamais vu le raisonnement de l'auteur. La méthode tient en une boucle de dix étapes et six couches de pratiques. L'environnement l'impose par des règles de permission, un hook de garde, des scripts de vérification et des gabarits, pour ne pas dépendre de la bonne volonté de l'agent.
+
+> *Un agent ne gagne pas la confiance parce qu'il est rapide ou convaincant, mais parce que son travail peut être vérifié.*
 
 ![Vue d'ensemble : la boucle de dix étapes, les six couches et les six règles d'or](docs/assets/method-overview.png)
 
@@ -88,6 +90,9 @@ Prérequis : `git`, `bash`, `python3` (utilisé par le hook de garde) et Claude 
 > [!NOTE]
 > Pour confiner un agent à une partie de l'arborescence, listez les chemins autorisés dans `.claude/scope.txt` (voir [examples/scope.txt](examples/scope.txt)). Le hook de garde refuse alors toute écriture en dehors, et `scripts/verify.sh` rejette un diff qui déborde.
 
+> [!WARNING]
+> Le hook de garde est une **première barrière, pas un bac à sable**. Ajoutez des règles `permissions.deny` et une vraie isolation : conteneur ou devcontainer (exemple dans [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json)), utilisateur séparé, un worktree par carte. Voir [SECURITY.md](SECURITY.md).
+
 ## <a id="adoption"></a><img src="docs/assets/icons/section-adoption.svg" width="22" height="22" align="top" alt=""> Parcours d'adoption
 
 ![Parcours d'adoption](docs/assets/adoption.svg)
@@ -104,6 +109,20 @@ Prérequis : `git`, `bash`, `python3` (utilisé par le hook de garde) et Claude 
 
 Voir [docs/adoption.md](docs/adoption.md).
 
+## <a id="profiles"></a><img src="docs/assets/icons/section-profiles.svg" width="22" height="22" align="top" alt=""> Profils
+
+Le noyau (boucle et couches) reste stable et obligatoire. Plutôt que d'ajouter des couches, des **profils optionnels** ajoutent des exigences aux cartes qui en ont besoin. Une carte s'y inscrit avec un champ `Profiles:` ; `scripts/verify.sh` lance alors les contrôles supplémentaires du profil (lignes `[profil]` dans `scripts/verify.conf`).
+
+| Profil | Exigences supplémentaires |
+|---|---|
+| [saas](profiles/saas.md) | contrats d'API, migrations réversibles, tests d'autorisation, délais d'attente, reprises et idempotence |
+| [security](profiles/security.md) | modèle de menaces par fonctionnalité, niveau OWASP ASVS choisi, SBOM, détection de secrets, dépendances épinglées |
+| [frontend](profiles/frontend.md) | tokens et composants du design system, points de rupture responsive, tests de régression visuelle, accessibilité WCAG, revue UX |
+| [ai-agents](profiles/ai-agents.md) | évals, traces, coût par tâche, vérificateurs de qualité de sortie, suivi des prompts et des versions |
+| [infrastructure](profiles/infrastructure.md) | IaC reproductible, retour arrière testé, journaux, métriques et alertes, exercice de restauration de sauvegarde |
+
+N'imposez pas tous les contrôles à chaque petite tâche : un profil s'applique aux cartes qui touchent ce qu'il protège. Voir [profiles/README.md](profiles/README.md) (en anglais).
+
 ## <a id="map"></a><img src="docs/assets/icons/section-map.svg" width="22" height="22" align="top" alt=""> Plan du dépôt
 
 ```
@@ -119,7 +138,9 @@ Voir [docs/adoption.md](docs/adoption.md).
 │   ├── verify.sh / .conf        preuve scriptée : périmètre, secrets, contrôles, diff stat
 │   ├── orchestrate.py           exécuteur de la file de cartes (+ orchestrate.conf à la racine)
 │   └── evals.py                 exécuteur d'évals et tableau de comparaison (+ evals.conf à la racine)
-├── tests/                       test_guard.sh (hook de garde), test_orchestrate.py, test_evals.py (exécuteurs)
+├── tests/                       test_guard.sh (hook de garde), test_orchestrate.py, test_evals.py, test_verify.py
+├── profiles/                    ajouts optionnels par carte : saas, security, frontend, ai-agents, infrastructure
+├── .devcontainer/               exemple de conteneur minimal (isolation, pas le hook de garde)
 ├── templates/                   carte, décision (ADR), journal DECISIONS, éval
 ├── evals/                       tâches de référence rejouables (README + exemple ; results/ de l'exécuteur)
 ├── examples/                    CLAUDE.md par dossier, scope.txt, cartes d'exemple
@@ -158,7 +179,8 @@ Plus de questions : [docs/faq.md](docs/faq.md).
 
 - **0.1** : méthode, documentation, schémas, hook de garde avec tests, scripts preflight et verify, skills, agents, gabarits, CI.
 - **0.2** : l'orchestrateur, `scripts/orchestrate.py`, qui fait tourner la file de cartes avec verrous, worktrees, STOP, pause sur limite d'usage, reprise après panne et preuve exigée, comme décrit dans [docs/orchestration.md](docs/orchestration.md).
-- **0.3 (cette version)** : l'exécuteur d'évals, `scripts/evals.py`, qui rejoue `evals/` dans des worktrees temporaires, lance les vérificateurs `k` fois et produit le tableau de comparaison avec un verdict garder, rejeter ou non concluant, comme décrit dans [docs/measuring.md](docs/measuring.md).
+- **0.3** : l'exécuteur d'évals, `scripts/evals.py`, qui rejoue `evals/` dans des worktrees temporaires, lance les vérificateurs `k` fois et produit le tableau de comparaison avec un verdict garder, rejeter ou non concluant, comme décrit dans [docs/measuring.md](docs/measuring.md).
+- **0.4 (cette version)** : profils (`profiles/`) et durcissement : STOP vérifié entre les étapes, verrous à battement de cœur, reprise complète après panne (fichiers non suivis compris), hook de garde documenté comme première barrière et non comme bac à sable, écart type dans la comparaison d'évals.
 
 ## <a id="contributing"></a><img src="docs/assets/icons/section-security.svg" width="22" height="22" align="top" alt=""> Contribuer et sécurité
 

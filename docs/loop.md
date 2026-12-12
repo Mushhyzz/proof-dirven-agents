@@ -35,7 +35,8 @@ General failure rule, applied at every step:
 - **Failure handling:** if the test passes immediately, either the behavior already exists (update the card) or the test doesn't test the requirement (rewrite it). Never move on with a test that was never red.
 - **Also check:** would the test still pass if the implementation were wrong in an obvious way, for instance returning a constant or skipping a branch? If so, strengthen it. Targeted mutation testing is the systematic version of this question.
 - **Skip only when** the card says `TDD: no` (docs, config, pure refactor covered by existing tests). The reviewer checks that the choice was reasonable.
-- **Tooling:** [`red-test` skill](../.claude/skills/red-test/SKILL.md). Committing the test separately (`test: ...`) lets the reviewer see in `git log` that it came first.
+- **Red-test commit policy.** What counts is the **recorded proof**: the card's Proof section holds the command and the failing output (the assertion line) from before the implementation existed. A separate `test: ...` commit that is red is one way to show it, but it is optional. When CI requires **every commit to be green**, land the test and the implementation in one green commit, and keep the RED proof in the card. The reviewer checks the recorded RED output, not the commit order.
+- **Tooling:** [`red-test` skill](../.claude/skills/red-test/SKILL.md).
 
 ## 4. Code
 

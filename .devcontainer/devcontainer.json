@@ -1,0 +1,16 @@
+{
+  // Minimal example: run the agent inside a container, not on your machine.
+  // The guard hook is a first barrier, not isolation; this is the isolation.
+  // Pin the image by digest before real use (image@sha256:...). A digest cannot
+  // be resolved offline, so this example uses a tag: look up the digest of the
+  // tag you choose and replace it.
+  "name": "proof-driven-agents",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "remoteUser": "vscode",
+  "containerEnv": { "CI": "true" },
+  // Mount only the project. Do not mount your home directory, SSH keys or cloud credentials.
+  "mounts": [],
+  // No production credentials in this environment. Use short-lived, least-privilege tokens if one is needed.
+  "runArgs": ["--cap-drop=ALL", "--security-opt=no-new-privileges"],
+  "postCreateCommand": "git --version && python3 --version && bash tests/test_guard.sh"
+}

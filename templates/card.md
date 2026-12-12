@@ -6,6 +6,7 @@
 | Depends on | none <!-- other card ids that must be done first --> |
 | Status | todo <!-- todo · reserved · in-progress · review · done · blocked-env · blocked · needs-human --> |
 | TDD | yes <!-- yes for any behavior change; no for docs, config, covered refactor --> — reason: <one line> |
+| Profiles | none <!-- optional add-ons from profiles/: saas · security · frontend · ai-agents · infrastructure. Comma separated. The core loop always applies. --> |
 | Owner | <agent or person> |
 
 ## Why

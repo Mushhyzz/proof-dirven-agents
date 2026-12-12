@@ -22,7 +22,12 @@ The next card picked is the highest-priority `todo` card whose dependencies are 
 
 ## Card reservation lock
 
-Two agents must never take the same card. Reservation is atomic. The orchestrator creates a lock file per card with an exclusive-create operation (`O_CREAT|O_EXCL`, or `mkdir`, which is atomic) that holds the agent id, the process id, the host and the start time. If the lock already exists, the card is taken. The lock is released only when the card reaches a terminal or waiting status. A lock whose process no longer exists is **stale**, and it is handled by crash recovery (below), never by simply deleting it.
+Two agents must never take the same card. Reservation is atomic. The orchestrator creates a lock file per card with an exclusive-create operation (`O_CREAT|O_EXCL`, or `mkdir`, which is atomic) that holds the agent id, the process id, the host and the start time. If the lock already exists, the card is taken. The lock is released only when the card reaches a terminal or waiting status. The lock also carries a **heartbeat**: the process running the card rewrites a timestamp in its lock every `lock_heartbeat_seconds` (default 30), and records its start time next to the pid. A lock is **stale** only when its owner is gone:
+
+- same host: the pid is dead, or the pid is alive but belongs to a different process (pid reuse, detected by comparing the recorded process start time: `/proc/<pid>/stat` on Linux, `ps -o lstart=` elsewhere; where neither is readable, the pid check alone applies);
+- another host: the pid cannot be checked, so the lock is stale when its heartbeat is older than `lock_stale_minutes` (default 10).
+
+A live process is never stale, however long its card runs. A stale lock is handled by crash recovery (below), never by simply deleting it.
 
 The orchestrator itself runs as a **single instance**. A non-blocking lock on a run file (`flock` on Linux, or an exclusive-create lock file) makes a second launch refuse to start, including dry runs.
 
@@ -37,7 +42,7 @@ The orchestrator itself runs as a **single instance**. A non-blocking lock on a 
 
 A file named `STOP` at the repository root means **stop now**.
 
-- The orchestrator checks for it before every card and between steps. Agents in progress finish their current command, save their state, and exit.
+- The orchestrator checks for it before every card, and each running card checks it **between stages** (after the writer session, after verify). A running card stops at the next stage boundary: it never starts the next stage, it releases its lock and it is left resumable (`review` when it has commits, so that `--resume` restarts at verify; otherwise its previous status). A stage already running is **not killed**: a writer or reviewer session finishes (or hits its timeout) before the card stops. Use the session timeout, not STOP, to bound a stage.
 - `scripts/preflight.sh` reports BLOCKED while `STOP` exists.
 - **STOP is never lifted silently.** No script removes it as a side effect of starting. Only an explicit human action removes it (deleting the file, or an explicit `--lift-stop` option), and that action is logged with the time.
 
@@ -69,7 +74,7 @@ The agent's own statement ("done", "all tests pass") counts for nothing on its o
 
 On startup, the orchestrator reconciles its state before taking any new card:
 
-- For each lock whose process is gone, it inspects the worktree. It keeps committed work, saves uncommitted changes as a patch file next to the card, and puts the card back to the step it had reached (`todo` if nothing was committed, `review` if commits exist).
+- For each lock whose process is gone, it inspects the worktree. It keeps committed work, saves uncommitted tracked changes as a patch file next to the card, saves untracked files as a `tar.gz` next to it (a file over `recover_untracked_max_mb` is skipped and listed in the patch header), and puts the card back to the step it had reached (`todo` if nothing was committed, `review` if commits exist).
 - It writes a short report of what was recovered on every exit, normal or not.
 - It never runs `git reset --hard`, `git clean -f` or a forced checkout to "clean up". Recovery keeps work. Throwing work away is a human decision.
 
@@ -91,7 +96,7 @@ The orchestrator uses the same rules as the agents. No force-push, no history re
 python3 scripts/orchestrate.py --dry-run            # print the plan, write nothing
 python3 scripts/orchestrate.py --parallel 3         # three writers at once
 python3 scripts/orchestrate.py --budget 20          # stop starting cards above ~20 USD
-touch STOP                                          # no new card starts; running ones finish
+touch STOP                                          # no new card starts; running cards stop at the next stage boundary
 python3 scripts/orchestrate.py --lift-stop          # the only way the script removes STOP
 python3 scripts/orchestrate.py --resume             # re-verify and re-review cards in `review` that have commits
 ```
@@ -99,7 +104,7 @@ python3 scripts/orchestrate.py --resume             # re-verify and re-review ca
 What it does, step by step:
 
 1. Takes the single-instance lock (`.orchestrator/run.lock`); a second launch, dry runs included, exits with code 2.
-2. Recovers a dead run: stale locks are released, `in-progress` cards go back to `todo` (or to `review` when commits exist), uncommitted changes are saved as `<card>.recovered.patch` next to the card. Nothing is reset or cleaned.
+2. Recovers a dead run: stale locks are released, `in-progress` cards go back to `todo` (or to `review` when commits exist), uncommitted tracked changes are saved as `<card>.recovered.patch` and untracked files as `<card>.recovered-untracked.tar.gz` next to the card (a file over `recover_untracked_max_mb` is skipped and listed in the patch header). Nothing is reset or cleaned.
 3. Runs `scripts/preflight.sh` once (exit code 3 when red, no card starts).
 4. Picks the highest-priority `todo` card, oldest first (`Created` field, else the commit date), whose dependencies are `done` and whose scope doesn't overlap a running card. A card with no declared scope runs alone.
 5. Creates the card lock (exclusive create), a worktree `.worktrees/<card>` on branch `card/<card>`, and writes `.claude/scope.txt` there.
@@ -108,6 +113,8 @@ What it does, step by step:
 8. Writes `.orchestrator/reports/run-<time>.md`: each card, its outcome, commit, cost and reason.
 
 A session that fails with output matching `usage_limit_regex` is a usage limit, not a card failure: the card returns to its previous status, no new card starts, and the run ends cleanly. The budget uses `total_cost_usd` from `claude -p --output-format json`; sessions that print no cost count as zero.
+
+Card profiles: a `Profiles:` field in the card is passed to `verify_cmd` as the `PROFILES` environment variable (see [profiles/](../profiles/README.md)).
 
 Exit codes: 0 clean end (including usage limit or STOP during the run), 2 another instance, 3 preflight red, 4 STOP present at start.
 

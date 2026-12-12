@@ -40,8 +40,8 @@ the run stops and records nothing for that run.
 Result files are small and meant to be committed, so a decision record can
 point at them.
 
-`compare A B` prints a table per eval and overall: success rate, mean cost, mean
-duration, deltas, and a verdict.
+`compare A B` prints a table per eval and overall: success rate, mean cost and
+duration (each with its sample standard deviation, `±`), deltas, and a verdict.
 
 | Verdict | When |
 |---|---|
@@ -49,8 +49,12 @@ duration, deltas, and a verdict.
 | **reject** | success drops, or cost or time gets worse by more than 10% with no gain |
 | **inconclusive** | fewer than 3 runs on either side, or nothing moves beyond the 10% noise band |
 
-The verdict is a screen, not a proof: with few runs, read the per-eval rows
-before you decide, and write the outcome as a decision record.
+The verdict is a screen, not a proof. **Three repeats is a starting threshold,
+not statistical proof.** More repeats cost more money and time but give a
+steadier verdict: use 3 to screen, 5 to 10 for the evals that decide, and
+report the standard deviation with the result. If the spread is as large as
+the delta, run more repeats. Read the per-eval rows before you decide, and
+write the outcome as a decision record.
 
 ### By hand (fallback)
 

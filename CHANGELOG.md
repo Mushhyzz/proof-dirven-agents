@@ -6,6 +6,38 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
+### Added
+- `profiles/`: optional add-ons per card (saas, security, frontend, ai-agents,
+  infrastructure), each with Definition of Done items, verify checks, card
+  additions and evals to add. `profiles/README.md` explains how to enable them
+  without imposing every control on every task.
+- `Profiles:` field in `templates/card.md`; `scripts/verify.sh` runs
+  `[profile] label | command` lines of `verify.conf` only for enabled profiles
+  (`--profiles`, `PROFILES` env, or a `PROFILES=` line); the orchestrator passes
+  the card's profiles to verify. `tests/test_verify.py`.
+- `.devcontainer/devcontainer.json`: a minimal isolation example.
+- Eval comparison table shows the sample standard deviation of cost and time.
+- Recovery saves untracked file contents as `<card>.recovered-untracked.tar.gz`
+  (`recover_untracked_max_mb`, files over the cap are skipped and listed).
+
+### Changed
+- STOP is now checked by running cards between stages (after the writer, after
+  verify): they stop at the next stage boundary and stay resumable. A stage
+  already running is not killed. `docs/orchestration.md` agrees with the code.
+- Locks carry a heartbeat and the process start time. A lock is stale when its
+  process is gone (pid dead or reused on the same host) or, for another host,
+  when its heartbeat is older than `lock_stale_minutes`. A live process is never
+  stale because of age. `lock_stale_hours` is replaced by `lock_stale_minutes`
+  and `lock_heartbeat_seconds`.
+- The guard hook is documented as a first barrier, not a sandbox (README,
+  SECURITY.md, FAQ, layers), with `permissions.deny` and OS isolation advised.
+- `docs/loop.md` states the red-test commit policy: the recorded RED proof
+  counts, and test and implementation may land in one green commit.
+- `docs/measuring.md` and `evals/README.md`: three repeats is a starting
+  threshold, not statistical proof; trade-offs and variance reporting.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

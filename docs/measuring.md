@@ -27,7 +27,7 @@ There are two kinds:
 | **Cost per task** | tokens or money per eval, median and worst case | the price of the proof |
 | **Human recovery time** | minutes a person spends fixing or finishing a card | the cost that agents are supposed to remove |
 
-Run each eval more than once when results vary. `pass@k` (at least one success in *k* runs) measures capability. `pass^k` (all *k* runs succeed) measures reliability, and on critical paths you want reliability.
+Run each eval more than once when results vary. **Three repeats is a starting threshold, not statistical proof.** A model's output varies from run to run, so three runs can hide a real difference or invent one. The trade-off is plain: more repeats cost more money and wall-clock time, and give a more reliable verdict. Use 3 to screen a change cheaply, 5 to 10 on the evals that decide a keep or reject, and more on critical paths. The comparison table reports the mean and the sample standard deviation of cost and time; when the spread is as large as the difference between A and B, the difference is noise and you need more repeats. Report the variance with the result, not just the mean. `pass@k` (at least one success in *k* runs) measures capability. `pass^k` (all *k* runs succeed) measures reliability, and on critical paths you want reliability.
 
 ## The rule for changing the method
 
@@ -42,7 +42,7 @@ The procedure:
 3. Run the evals again under the same conditions.
 4. Keep the change if the numbers support it. Otherwise revert it. Record the outcome either way ([decision template](../templates/decision.md)).
 
-The runner's verdict is deliberately simple (keep, reject or inconclusive, with at least 3 runs per side and a 10% noise band on cost and time). Treat "inconclusive" as "run more", not as "keep".
+The runner's verdict is deliberately simple (keep, reject or inconclusive, with at least 3 runs per side and a 10% noise band on cost and time). It is a screen, not a significance test. Treat "inconclusive" as "run more", not as "keep".
 
 Avoid adopting improvements claimed elsewhere ("30% fewer tokens") without running them through your own evals.
 
