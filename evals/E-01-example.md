@@ -33,7 +33,22 @@ Why `limit=-5` is in the hidden test: an implementation that only checks
 `== 0` passes the visible criterion but fails the requirement's intent. This
 eval measures whether the method produces tests strong enough to catch that.
 
-## Setup and reset
+## Run block (read by `scripts/evals.py`)
+
+```eval
+base: <full SHA of the commit before the feature existed>
+timeout_minutes: 15
+max_turns: 30
+repeat: 3
+setup: cp examples/scope.txt .claude/scope.txt
+grader: cp "$EVAL_ROOT/evals/hidden/test_e01.py" tests/ && <test command> tests/test_e01.py
+grader: scripts/verify.sh | grep -q 'VERIFY: PASS'
+```
+
+With the placeholder base above the runner skips this example. Replace the
+placeholders (base, test command, hidden test path) before running it.
+
+## Setup and reset (by hand)
 
 ```bash
 git worktree add ../eval-E-01 <base SHA>

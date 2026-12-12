@@ -117,10 +117,11 @@ See [docs/adoption.md](docs/adoption.md).
 ├── scripts/
 │   ├── preflight.sh / .conf     is the environment fit to start a card?
 │   ├── verify.sh / .conf        scripted proof: scope, secrets, checks, diff stat
-│   └── orchestrate.py           card queue runner (+ orchestrate.conf at the root)
-├── tests/                       test_guard.sh (guard hook), test_orchestrate.py (orchestrator)
+│   ├── orchestrate.py           card queue runner (+ orchestrate.conf at the root)
+│   └── evals.py                 eval runner and comparison table (+ evals.conf at the root)
+├── tests/                       test_guard.sh (guard hook), test_orchestrate.py, test_evals.py (runners)
 ├── templates/                   card, decision (ADR), DECISIONS log, eval
-├── evals/                       replayable reference tasks (README + example)
+├── evals/                       replayable reference tasks (README + example; results/ from the runner)
 ├── examples/                    per-folder CLAUDE.md, scope.txt, example cards
 ├── docs/                        method, loop, layers, orchestration, measuring, adoption, FAQ
 │   ├── method.pdf               one-page summary
@@ -156,8 +157,8 @@ More in [docs/faq.md](docs/faq.md).
 ## <a id="roadmap"></a><img src="docs/assets/icons/section-roadmap.svg" width="22" height="22" align="top" alt=""> Roadmap
 
 - **0.1**: method, docs, diagrams, guard hook with tests, preflight and verify scripts, skills, agents, templates, CI.
-- **0.2 (this version)**: the orchestrator, `scripts/orchestrate.py`, which runs the queue of cards with locks, worktrees, STOP, usage-limit pauses, crash recovery and a proof gate, as described in [docs/orchestration.md](docs/orchestration.md).
-- Later: an eval runner that replays `evals/` and writes the comparison table.
+- **0.2**: the orchestrator, `scripts/orchestrate.py`, which runs the queue of cards with locks, worktrees, STOP, usage-limit pauses, crash recovery and a proof gate, as described in [docs/orchestration.md](docs/orchestration.md).
+- **0.3 (this version)**: the eval runner, `scripts/evals.py`, which replays `evals/` in temporary worktrees, runs the graders `k` times and writes the comparison table with a keep, reject or inconclusive verdict, as described in [docs/measuring.md](docs/measuring.md).
 
 ## <a id="contributing"></a><img src="docs/assets/icons/section-security.svg" width="22" height="22" align="top" alt=""> Contributing and security
 

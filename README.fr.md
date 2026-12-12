@@ -117,10 +117,11 @@ Voir [docs/adoption.md](docs/adoption.md).
 ├── scripts/
 │   ├── preflight.sh / .conf     l'environnement permet-il de commencer une carte ?
 │   ├── verify.sh / .conf        preuve scriptée : périmètre, secrets, contrôles, diff stat
-│   └── orchestrate.py           exécuteur de la file de cartes (+ orchestrate.conf à la racine)
-├── tests/                       test_guard.sh (hook de garde), test_orchestrate.py (orchestrateur)
+│   ├── orchestrate.py           exécuteur de la file de cartes (+ orchestrate.conf à la racine)
+│   └── evals.py                 exécuteur d'évals et tableau de comparaison (+ evals.conf à la racine)
+├── tests/                       test_guard.sh (hook de garde), test_orchestrate.py, test_evals.py (exécuteurs)
 ├── templates/                   carte, décision (ADR), journal DECISIONS, éval
-├── evals/                       tâches de référence rejouables (README + exemple)
+├── evals/                       tâches de référence rejouables (README + exemple ; results/ de l'exécuteur)
 ├── examples/                    CLAUDE.md par dossier, scope.txt, cartes d'exemple
 ├── docs/                        méthode, boucle, couches, orchestration, mesure, adoption, FAQ
 │   ├── method.pdf               résumé en une page
@@ -156,8 +157,8 @@ Plus de questions : [docs/faq.md](docs/faq.md).
 ## <a id="roadmap"></a><img src="docs/assets/icons/section-roadmap.svg" width="22" height="22" align="top" alt=""> Feuille de route
 
 - **0.1** : méthode, documentation, schémas, hook de garde avec tests, scripts preflight et verify, skills, agents, gabarits, CI.
-- **0.2 (cette version)** : l'orchestrateur, `scripts/orchestrate.py`, qui fait tourner la file de cartes avec verrous, worktrees, STOP, pause sur limite d'usage, reprise après panne et preuve exigée, comme décrit dans [docs/orchestration.md](docs/orchestration.md).
-- Plus tard : un exécuteur d'évals qui rejoue `evals/` et produit le tableau de comparaison.
+- **0.2** : l'orchestrateur, `scripts/orchestrate.py`, qui fait tourner la file de cartes avec verrous, worktrees, STOP, pause sur limite d'usage, reprise après panne et preuve exigée, comme décrit dans [docs/orchestration.md](docs/orchestration.md).
+- **0.3 (cette version)** : l'exécuteur d'évals, `scripts/evals.py`, qui rejoue `evals/` dans des worktrees temporaires, lance les vérificateurs `k` fois et produit le tableau de comparaison avec un verdict garder, rejeter ou non concluant, comme décrit dans [docs/measuring.md](docs/measuring.md).
 
 ## <a id="contributing"></a><img src="docs/assets/icons/section-security.svg" width="22" height="22" align="top" alt=""> Contribuer et sécurité
 

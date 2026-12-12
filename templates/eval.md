@@ -19,7 +19,24 @@
 3. **Model judge** (optional): <rubric, if no code grader is possible>
 4. **Human** (last resort): <what to check, in under 5 minutes>
 
-## Setup and reset
+## Run block (read by `scripts/evals.py`)
+
+```eval
+base: <full SHA to start from>
+timeout_minutes: <e.g. 15>
+max_turns: <optional, e.g. 30>
+budget_usd: <optional, e.g. 1.50>
+repeat: <k, e.g. 3>
+setup: <optional shell command run in the worktree before the session; repeatable>
+grader: <shell command, run in the worktree, exit 0 = pass; one line per grader, in order>
+```
+
+The runner passes `EVAL_ROOT` (the repository), `EVAL_WORKTREE` and `EVAL_ID` to
+setup and graders, so a hidden test can be copied in from outside the worktree.
+Only graders that are commands go here; a model judge or human check stays in the
+list above and is applied by hand.
+
+## Setup and reset (by hand)
 
 ```bash
 git worktree add ../eval-<E-NN> <base SHA>

@@ -15,7 +15,47 @@ metrics are in [docs/measuring.md](../docs/measuring.md).
   becomes a new eval, reproduced from the commit before the fix.
 - Retire evals that no longer represent the project.
 
-## Running them (by hand, until the eval runner exists)
+## Running them
+
+`scripts/evals.py` replays the evals. Each eval file carries a fenced `eval`
+block (base commit, timeout, repeat, graders as shell commands; see
+`templates/eval.md`). Settings are in `evals.conf` at the root.
+
+```bash
+scripts/evals.py run --label baseline --dry-run     # print the plan, write nothing
+scripts/evals.py run --label baseline --repeat 3    # all evals, 3 runs each
+scripts/evals.py run --label new-rule --only E-01,E-02
+scripts/evals.py compare baseline new-rule --out evals/results/compare-baseline-vs-new-rule.md
+```
+
+For every run it creates a temporary detached worktree at the base commit, runs
+a fresh writer session with the card text, runs the graders in the worktree
+(all must exit 0), appends one JSON line (pass, reason, cost, duration, grader
+exit codes) to `evals/results/<label>.jsonl`, and removes the worktree. Your
+working tree and branches are never touched, and nothing is pushed. A run over
+the timeout or over `budget_usd` fails. An eval whose base or graders are still
+placeholders is skipped (an error when named with `--only`). On a usage limit
+the run stops and records nothing for that run.
+
+Result files are small and meant to be committed, so a decision record can
+point at them.
+
+`compare A B` prints a table per eval and overall: success rate, mean cost, mean
+duration, deltas, and a verdict.
+
+| Verdict | When |
+|---|---|
+| **keep** | success does not drop and at least one metric improves (success up, or mean cost or time down by more than 10%) |
+| **reject** | success drops, or cost or time gets worse by more than 10% with no gain |
+| **inconclusive** | fewer than 3 runs on either side, or nothing moves beyond the 10% noise band |
+
+The verdict is a screen, not a proof: with few runs, read the per-eval rows
+before you decide, and write the outcome as a decision record.
+
+### By hand (fallback)
+
+When the runner does not fit (a grader that needs a human, an environment it
+cannot reproduce):
 
 1. For each eval, create a worktree at its base commit.
 2. Give the agent the card, exactly as written, in a fresh session.
@@ -33,3 +73,4 @@ getting worse. Write the outcome as a decision record.
 ## Files
 
 - `E-01-example.md`: a complete example to copy (template: `templates/eval.md`).
+- `results/<label>.jsonl`: runner output, one line per run (created by `scripts/evals.py`).

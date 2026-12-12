@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+### Added
+- `scripts/evals.py`: the eval runner (Python 3.11+, standard library only).
+  `run` replays evals in temporary detached worktrees (k repetitions, fresh
+  writer session, timeout and budget, graders as shell commands) and appends
+  JSON lines to `evals/results/<label>.jsonl`; `compare A B` writes a markdown
+  table with per-eval and overall success, cost, duration, deltas and a
+  keep / reject / inconclusive verdict; `--dry-run` writes nothing.
+- `evals.conf` and `tests/test_evals.py` (fake agent, temp git repo).
+
+### Changed
+- `templates/eval.md` and `evals/E-01-example.md` gain a fenced `eval` block
+  (base, timeout, repeat, graders) that the runner reads.
+- `evals/README.md` and `docs/measuring.md` document the runner; the by-hand
+  method stays as a fallback. Both READMEs list the runner in 0.3.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

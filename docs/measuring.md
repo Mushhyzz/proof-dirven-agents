@@ -33,12 +33,16 @@ Run each eval more than once when results vary. `pass@k` (at least one success i
 
 > A new rule, prompt change, skill, hook, tool or model choice is **kept only if the evals improve**, or at least don't get worse while something else improves (for example, the same success at lower cost).
 
+`scripts/evals.py` runs the procedure below: `run --label baseline`, then `run --label <change>`, then `compare baseline <change>` (usage and the verdict rule are in [evals/README.md](../evals/README.md)). Each eval file has a small machine-readable `eval` block (base, timeout, repeat, graders as commands) next to the human text. The by-hand method stays valid for graders no script can run.
+
 The procedure:
 
 1. Record a **baseline**: run the evals on the current method and write the table.
 2. Make **one** change.
 3. Run the evals again under the same conditions.
 4. Keep the change if the numbers support it. Otherwise revert it. Record the outcome either way ([decision template](../templates/decision.md)).
+
+The runner's verdict is deliberately simple (keep, reject or inconclusive, with at least 3 runs per side and a 10% noise band on cost and time). Treat "inconclusive" as "run more", not as "keep".
 
 Avoid adopting improvements claimed elsewhere ("30% fewer tokens") without running them through your own evals.
 
